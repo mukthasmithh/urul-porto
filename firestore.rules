@@ -1,0 +1,358 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isVerifiedAdmin() {
+      return isVerified() && request.auth.token.email == 'gamingkaizoo@gmail.com';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioContent(content) {
+      return content is map
+        && content.keys().size() >= 1
+        && content.keys().size() <= 25
+        && content.keys().hasOnly([
+          'accentId',
+          'accentColor',
+          'accentInk',
+          'background',
+          'brandWordmark',
+          'navLinks',
+          'headerCta',
+          'hero',
+          'work',
+          'clientsLabel',
+          'clients',
+          'about',
+          'services',
+          'process',
+          'values',
+          'contact',
+          'footer',
+          'profile',
+          'lanyard',
+          'projects',
+          'photos',
+          'videos',
+          'servicesList',
+          'experienceList',
+          'valuesList'
+        ])
+        && (!('accentId' in content) || (content.accentId is string && content.accentId.size() <= 64))
+        && (!('accentColor' in content) || (content.accentColor is string && content.accentColor.size() <= 32))
+        && (!('accentInk' in content) || (content.accentInk is string && content.accentInk.size() <= 32))
+        && (!('brandWordmark' in content) || (content.brandWordmark is string && content.brandWordmark.size() <= 120))
+        && (!('headerCta' in content) || (content.headerCta is string && content.headerCta.size() <= 80))
+        && (!('clientsLabel' in content) || (content.clientsLabel is string && content.clientsLabel.size() <= 120))
+        && (!('clients' in content) || (content.clients is list && content.clients.size() <= 40 && (content.clients.size() == 0 || content.clients[0] is string)))
+        && (!('navLinks' in content) || (content.navLinks is list && content.navLinks.size() <= 12 && (content.navLinks.size() == 0 || content.navLinks[0] is map)))
+        && (!('projects' in content) || (content.projects is list && content.projects.size() <= 50 && (content.projects.size() == 0 || content.projects[0] is map)))
+        && (!('photos' in content) || (content.photos is list && content.photos.size() <= 80 && (content.photos.size() == 0 || content.photos[0] is map)))
+        && (!('videos' in content) || (content.videos is list && content.videos.size() <= 40 && (content.videos.size() == 0 || content.videos[0] is map)))
+        && (!('servicesList' in content) || (content.servicesList is list && content.servicesList.size() <= 20 && (content.servicesList.size() == 0 || content.servicesList[0] is map)))
+        && (!('experienceList' in content) || (content.experienceList is list && content.experienceList.size() <= 30 && (content.experienceList.size() == 0 || content.experienceList[0] is map)))
+        && (!('valuesList' in content) || (content.valuesList is list && content.valuesList.size() <= 20 && (content.valuesList.size() == 0 || content.valuesList[0] is map)))
+        && (!('background' in content) || (content.background is map && content.background.keys().size() <= 20))
+        && (!('hero' in content) || (content.hero is map && content.hero.keys().size() <= 20))
+        && (!('work' in content) || (content.work is map && content.work.keys().size() <= 12))
+        && (!('about' in content) || (content.about is map && content.about.keys().size() <= 16))
+        && (!('services' in content) || (content.services is map && content.services.keys().size() <= 10))
+        && (!('process' in content) || (content.process is map && content.process.keys().size() <= 10))
+        && (!('values' in content) || (content.values is map && content.values.keys().size() <= 10))
+        && (!('contact' in content) || (content.contact is map && content.contact.keys().size() <= 20))
+        && (!('footer' in content) || (content.footer is map && content.footer.keys().size() <= 10))
+        && (!('profile' in content) || (content.profile is map && content.profile.keys().size() <= 10))
+        && (!('lanyard' in content) || (content.lanyard is map && content.lanyard.keys().size() <= 40));
+    }
+
+    function isValidPortfolioState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'version', 'mediaCount', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'version', 'mediaCount', 'content', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 100000
+        && data.mediaCount is int
+        && data.mediaCount >= 0
+        && data.mediaCount <= 100
+        && isValidPortfolioContent(data.content)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortfolioMedia(data, userId, portfolioId, mediaId) {
+      return data.keys().hasAll(['ownerId', 'portfolioId', 'mediaId', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'portfolioId', 'mediaId', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.portfolioId is string
+        && data.portfolioId == portfolioId
+        && isValidId(data.portfolioId)
+        && data.mediaId is string
+        && data.mediaId == mediaId
+        && isValidId(data.mediaId)
+        && data.mimeType is string
+        && data.mimeType.size() <= 64
+        && data.mimeType.matches('^image/(jpeg|png|webp|gif|svg\\+xml)$')
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 16
+        && data.dataUrl.size() <= 800000
+        && data.dataUrl.matches('^data:image/.*')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSiteState(data, siteId) {
+      return data.keys().hasAll(['siteId', 'isPublic', 'version', 'mediaCount', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['siteId', 'isPublic', 'version', 'mediaCount', 'content', 'createdAt', 'updatedAt'])
+        && data.siteId is string
+        && data.siteId == siteId
+        && isValidId(data.siteId)
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 100000
+        && data.mediaCount is int
+        && data.mediaCount >= 0
+        && data.mediaCount <= 100
+        && isValidPortfolioContent(data.content)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSiteMedia(data, siteId, mediaId) {
+      return data.keys().hasAll(['siteId', 'mediaId', 'isPublic', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['siteId', 'mediaId', 'isPublic', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'])
+        && data.siteId is string
+        && data.siteId == siteId
+        && isValidId(data.siteId)
+        && data.mediaId is string
+        && data.mediaId == mediaId
+        && isValidId(data.mediaId)
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.mimeType is string
+        && data.mimeType.size() <= 64
+        && data.mimeType.matches('^image/(jpeg|png|webp|gif|svg\\+xml)$')
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 16
+        && data.dataUrl.size() <= 800000
+        && data.dataUrl.matches('^data:image/.*')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasParentPortfolioAccess(userId, portfolioId) {
+      let parentPath = /databases/$(database)/documents/users/$(userId)/portfolios/$(portfolioId);
+      return exists(parentPath) && get(parentPath).data.ownerId == request.auth.uid;
+    }
+
+    function hasPublicSite(siteId) {
+      let parentPath = /databases/$(database)/documents/publicSite/$(siteId);
+      return exists(parentPath) && get(parentPath).data.isPublic == true;
+    }
+
+    // --- /publicSite/{siteId} (Public read-only website, verified owner write-only) ---
+    match /publicSite/{siteId} {
+      allow get: if isValidId(siteId) && (resource == null || existing().isPublic == true);
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedAdmin()
+        && isValidId(siteId)
+        && isValidPublicSiteState(incoming(), siteId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedAdmin()
+        && isValidId(siteId)
+        && isValidPublicSiteState(incoming(), siteId)
+        && incoming().siteId == existing().siteId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'version', 'mediaCount', 'content', 'updatedAt']);
+
+      allow delete: if isVerifiedAdmin() && isValidId(siteId);
+
+      // --- /publicSite/{siteId}/media/{mediaId} ---
+      match /media/{mediaId} {
+        allow get: if isValidId(siteId)
+          && isValidId(mediaId)
+          && (resource == null || existing().isPublic == true)
+          && hasPublicSite(siteId);
+
+        allow list: if isValidId(siteId)
+          && existing().isPublic == true
+          && existing().siteId == siteId
+          && hasPublicSite(siteId);
+
+        allow create: if isVerifiedAdmin()
+          && isValidId(siteId)
+          && isValidId(mediaId)
+          && isValidPublicSiteMedia(incoming(), siteId, mediaId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasPublicSite(siteId);
+
+        allow update: if isVerifiedAdmin()
+          && isValidId(siteId)
+          && isValidId(mediaId)
+          && isValidPublicSiteMedia(incoming(), siteId, mediaId)
+          && incoming().siteId == existing().siteId
+          && incoming().mediaId == existing().mediaId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'mimeType', 'dataUrl', 'updatedAt'])
+          && hasPublicSite(siteId);
+
+        allow delete: if isVerifiedAdmin()
+          && isValidId(siteId)
+          && isValidId(mediaId)
+          && hasPublicSite(siteId);
+      }
+    }
+
+    // --- /users/{userId} (Private owner workspace) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/portfolios/{portfolioId} ---
+      match /portfolios/{portfolioId} {
+        allow get: if isValidId(userId) && isValidId(portfolioId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(portfolioId)
+          && isValidPortfolioState(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(portfolioId)
+          && isValidPortfolioState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'mediaCount', 'content', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(portfolioId)
+          && existing().ownerId == request.auth.uid;
+
+        // --- /users/{userId}/portfolios/{portfolioId}/media/{mediaId} ---
+        match /media/{mediaId} {
+          allow get: if isValidId(userId)
+            && isValidId(portfolioId)
+            && isValidId(mediaId)
+            && isOwner(userId)
+            && (resource == null || existing().ownerId == request.auth.uid)
+            && hasParentPortfolioAccess(userId, portfolioId);
+
+          allow list: if isOwner(userId)
+            && existing().ownerId == request.auth.uid
+            && hasParentPortfolioAccess(userId, portfolioId);
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(portfolioId)
+            && isValidId(mediaId)
+            && isValidPortfolioMedia(incoming(), userId, portfolioId, mediaId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && hasParentPortfolioAccess(userId, portfolioId);
+
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(portfolioId)
+            && isValidId(mediaId)
+            && isValidPortfolioMedia(incoming(), userId, portfolioId, mediaId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().portfolioId == existing().portfolioId
+            && incoming().mediaId == existing().mediaId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'dataUrl', 'updatedAt'])
+            && hasParentPortfolioAccess(userId, portfolioId);
+
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(portfolioId)
+            && isValidId(mediaId)
+            && existing().ownerId == request.auth.uid
+            && hasParentPortfolioAccess(userId, portfolioId);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F7F7F5;
+  --color-surface: #EFEFEB;
+  --color-ink: #0B0B0C;
+  --color-muted: #595954;
+  --color-lime-accent: #C7FF45;
+  --color-signal-red: #FF2E1A;
+  --color-line: #E2E2DC;
+}
+
+@layer base {
+  html {
+    background-color: #F7F7F5;
+    color: #0B0B0C;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #F7F7F5;
+    color: #0B0B0C;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: var(--brand-accent, #FF2E1A);
+    color: var(--brand-accent-ink, #FFFFFF);
+  }
+}
+
+/* Marquee animation — GPU compositor transform only */
+@keyframes editorial-marquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee {
+  animation: editorial-marquee 26s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F5F5F2;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4C4BC;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #111111;
+}
+
+/* Clip reveal utility */
+.clip-reveal-mask {
+  overflow: hidden;
+}
+
+/* Before/after range slider reset */
+input[type="range"].compare-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+input[type="range"].compare-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+}
+
+input[type="range"].compare-slider::-moz-range-thumb {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: none;
+}
+
+/* Video preview slow pan */
+@keyframes ken-burns-slow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.07) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.animate-ken-burns {
+  animation: ken-burns-slow 16s ease-in-out infinite;
+}
+
+.animate-ken-burns-paused {
+  animation-play-state: paused;
+}
+
+/* Futuristic Layer Animations (GPU compositor transform & opacity only) */
+@keyframes futuristic-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes futuristic-scan {
+  0% {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0;
+  }
+  15%, 85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(0, 1200%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes futuristic-border-pulse {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.animate-futuristic-float {
+  animation: futuristic-float 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.futuristic-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  animation: futuristic-scan 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.futuristic-glow-frame {
+  pointer-events: none;
+  animation: futuristic-border-pulse 3.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-futuristic-float,
+  .futuristic-scan-line,
+  .futuristic-glow-frame,
+  .mg-parallax-shift {
+    animation: none;
+    transform: none !important;
+  }
+}
+
+/* Kinetic Motion Graphic UI Utilities */
+.mg-scroll-progress {
+  transform-origin: 0% 50%;
+  transform: scaleX(var(--scroll-p, 0));
+  will-change: transform;
+}
+
+.mg-parallax-shift {
+  transform: translate3d(0, calc(var(--scroll-p, 0) * -26px), 0);
+  will-change: transform;
+}
+
+.mg-card-interactive {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mg-card-interactive:hover {
+  transform: translate3d(0, -4px, 0);
+}
+
+

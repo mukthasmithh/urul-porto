@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private owner record representing an authenticated user account for portfolio sync without exposing PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional non-sensitive display name shown in the editor header.",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the owner profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the owner profile was last updated."
+        }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "PortfolioState": {
+      "title": "Portfolio State",
+      "description": "Synchronized private portfolio configuration containing all text, theme colors, layout settings, and cloud-media references.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the portfolio owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "integer",
+          "description": "Schema version integer for forward-compatible migrations."
+        },
+        "mediaCount": {
+          "type": "integer",
+          "description": "Total number of cloud-media photo pointers referenced by this portfolio."
+        },
+        "content": {
+          "type": "object",
+          "description": "Native map holding all SiteContentState sections with uploaded data URLs replaced by cloud-media:// tokens."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the portfolio document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the portfolio document was last updated."
+        }
+      },
+      "required": ["ownerId", "version", "mediaCount", "content", "createdAt", "updatedAt"]
+    },
+    "PortfolioMedia": {
+      "title": "Portfolio Media",
+      "description": "Individual compressed image asset uploaded by the portfolio owner and referenced via cloud-media://<mediaId>.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the media owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "portfolioId": {
+          "type": "string",
+          "description": "Parent portfolio document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "description": "Deterministic identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Validated image MIME type.",
+          "maxLength": 64,
+          "pattern": "^image/(jpeg|png|webp|gif|svg\\+xml)$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Compressed base64 image data URL bounded safely below Firestore's 1MB document limit.",
+          "minLength": 16,
+          "maxLength": 800000,
+          "pattern": "^data:image/"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the image was uploaded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the image was last updated."
+        }
+      },
+      "required": ["ownerId", "portfolioId", "mediaId", "mimeType", "dataUrl", "createdAt", "updatedAt"]
+    },
+    "PublicSiteState": {
+      "title": "Public Site State",
+      "description": "Read-only publicly published portfolio snapshot viewable by anyone without signing in. Writable only by the verified site owner.",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "description": "Public site identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit publication gate allowing public read-only access."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Schema version integer."
+        },
+        "mediaCount": {
+          "type": "integer",
+          "description": "Number of public media assets referenced."
+        },
+        "content": {
+          "type": "object",
+          "description": "Native map holding all published SiteContentState sections with uploaded images mapped to cloud-media:// tokens."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the public site was first published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the public site was last updated."
+        }
+      },
+      "required": ["siteId", "isPublic", "version", "mediaCount", "content", "createdAt", "updatedAt"]
+    },
+    "PublicSiteMedia": {
+      "title": "Public Site Media",
+      "description": "Compressed image asset published for read-only viewing by all website visitors.",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "description": "Parent public site ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "description": "Deterministic identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit publication gate allowing public read-only access."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "Validated image MIME type.",
+          "maxLength": 64,
+          "pattern": "^image/(jpeg|png|webp|gif|svg\\+xml)$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Compressed base64 image data URL bounded safely below Firestore's 1MB document limit.",
+          "minLength": 16,
+          "maxLength": 800000,
+          "pattern": "^data:image/"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the asset was published."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the asset was last updated."
+        }
+      },
+      "required": ["siteId", "mediaId", "isPublic", "mimeType", "dataUrl", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only root document for cross-device portfolio sync."
+    },
+    "/users/{userId}/portfolios/{portfolioId}": {
+      "schema": { "$ref": "#/entities/PortfolioState" },
+      "description": "Synchronized private portfolio state documents owned by the user."
+    },
+    "/users/{userId}/portfolios/{portfolioId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/PortfolioMedia" },
+      "description": "Compressed uploaded images belonging to a user's private portfolio document."
+    },
+    "/publicSite/{siteId}": {
+      "schema": { "$ref": "#/entities/PublicSiteState" },
+      "description": "Published read-only portfolio site readable by all visitors and writable only by the verified owner."
+    },
+    "/publicSite/{siteId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/PublicSiteMedia" },
+      "description": "Published read-only portfolio images readable by all visitors and writable only by the verified owner."
+    }
+  }
+}
