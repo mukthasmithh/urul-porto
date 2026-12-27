@@ -1,52 +1,16 @@
-# Panduan Upload Website ke Cloudflare Pages
+# Panduan Deploy Website ke Cloudflare Workers (`portofolio`)
 
-Proyek ini sudah disiapkan agar kompatibel penuh dengan **Cloudflare Pages** (sudah dilengkapi `public/_redirects`, `public/_headers`, `.node-version`, dan `wrangler.toml`).
+Proyek ini sudah dikonfigurasi untuk **Cloudflare Workers Static Assets** dengan nama Worker **`portofolio`** (`portofolio.gamingkaizoo.workers.dev`).
 
----
+## Pengaturan Build di Cloudflare Workers Builds
 
-## Cara 1 — Otomatis via GitHub (Paling Mudah & Direkomendasikan)
+- **Build command**: `npm run build`
+- **Deploy command**: `npx wrangler deploy` (otomatis membaca `wrangler.toml`)
+- **Output / Assets directory**: `./dist` (sudah diatur di `wrangler.toml` dengan `not_found_handling = "single-page-application"`)
+- **Node version**: `22` (sudah diatur lewat `.node-version`)
 
-1. Di AI Studio, buka panel **GitHub** untuk mengekspor/menghubungkan proyek ini ke repositori GitHub Anda.
-2. Buka **Cloudflare Dashboard** → **Workers & Pages** → **Create** → pilih tab **Pages** → **Connect to Git**.
-3. Pilih repositori GitHub proyek ini.
-4. Gunakan pengaturan build berikut:
-   - **Framework preset**: `Vite`
-   - **Build command**: `npm run build`
-   - **Build output directory**: `dist`
-   - **Environment variables** (opsional): `NODE_VERSION` = `22` (sudah otomatis lewat file `.node-version`)
-5. Klik **Save and Deploy**. Tunggu hingga selesai, dan website Anda langsung aktif di `https://<nama-proyek>.pages.dev`.
+## Setelah Deploy Berhasil
 
----
-
-## Cara 2 — Upload Manual (Direct Upload Folder `dist`)
-
-1. Download kode sumber proyek sebagai ZIP dari menu AI Studio, lalu ekstrak di komputer Anda.
-2. Buka terminal di folder proyek dan jalankan:
-   ```bash
-   npm install
-   npm run build
-   ```
-   Perintah ini akan membuat folder **`dist/`** yang berisi seluruh website siap online beserta semua gambar (`dist/src/assets/`), `_redirects`, dan `_headers`.
-3. Buka **Cloudflare Dashboard** → **Workers & Pages** → **Create** → **Pages** → **Upload assets**.
-4. Masukkan nama proyek, lalu upload seluruh **isi folder `dist/`** (atau kompres isi `dist/` menjadi ZIP lalu upload).
-5. Klik **Deploy site**.
-
----
-
-## Cara 3 — Deploy via Wrangler CLI
-
-```bash
-npm install
-npm run build
-npx wrangler pages deploy dist --project-name=nara-pradipta-portfolio
-```
-
----
-
-## Pengaturan Penting Setelah Online (Firebase)
-
-- **Pengunjung biasa (tampilan publik)**: Langsung berfungsi normal tanpa perlu konfigurasi tambahan — foto, media, dan teks otomatis dimuat dari database cloud dalam mode baca-saja (menu edit dan kontrol lanyard tersembunyi).
-- **Mode Admin (`/?admin=1`)**: Agar Anda tetap bisa **Login Google** dan mengedit website langsung di domain Cloudflare, tambahkan domain Anda di:
-  1. Buka **Firebase Console** → proyek `celestial-replica-94flp`
-  2. Masuk ke **Authentication** → **Settings** → **Authorized domains**
-  3. Klik **Add domain** → masukkan `<nama-proyek>.pages.dev` (dan domain kustom Anda jika ada).
+1. Setiap kali ada perubahan kode, cukup sinkronkan/push ke GitHub (`gamingkaizoo-dotcom/urul-porto`) — Cloudflare Workers Builds akan otomatis membangun ulang dan menayangkan versi terbaru termasuk efek scroll zoom mata.
+2. Seluruh foto, media, dan teks terbaru Anda tetap aman tersimpan di Firebase Firestore (`publicSite/main`) dan langsung dimuat otomatis oleh website publik tanpa login.
+3. Jika ingin login Google dan mengedit langsung lewat `https://portofolio.gamingkaizoo.workers.dev/?admin=1`, tambahkan domain `portofolio.gamingkaizoo.workers.dev` di **Firebase Console → Authentication → Settings → Authorized domains**.
