@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  CloudUpload,
   Copy,
   Menu,
   Minus,
@@ -48,6 +49,7 @@ import {
 } from '../utils/portfolioHelpers';
 import { Lanyard3D } from './Lanyard3D';
 import { SafeImage } from './SafeImage';
+import { ScrollZoomBackground } from './ScrollZoomBackground';
 import {
   auth,
   signInWithGoogle,
@@ -94,13 +96,26 @@ export function LanyardDesignerPortfolio({
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>('signed_out');
   const [cloudReady, setCloudReady] = useState(false);
 
+  const isDevPreviewHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname.startsWith('ais-dev-');
+
   const contentRef = useRef<SiteContentState>(content);
   const userEditedRef = useRef(false);
   const applyingRemoteRef = useRef(false);
   const lastRemoteSerializedRef = useRef('');
   const saveTimerRef = useRef<number | null>(null);
   const cloudSaveTimerRef = useRef<number | null>(null);
+  const defaultSerializedRef = useRef<string | null>(null);
+  const publishingRef = useRef(false);
   contentRef.current = content;
+
+  const [publicNeedsPublish, setPublicNeedsPublish] = useState(false);
+  const [publishingPublic, setPublishingPublic] = useState(false);
+  const [publishToast, setPublishToast] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -163,9 +178,11 @@ export function LanyardDesignerPortfolio({
         setStorageWarning(null);
       } catch (err) {
         console.error('Cloud sync failed:', err);
+        const detail =
+          err instanceof Error ? err.message.slice(0, 140) : 'kesalahan tidak diketahui';
         setCloudStatus('error');
         setStorageWarning(
-          'Gagal menyinkronkan ke cloud. Perubahan tetap tersimpan di perangkat ini.'
+          `Gagal mempublikasikan ke cloud (${detail}). Perubahan tetap tersimpan di perangkat ini.`
         );
       }
     },
@@ -220,29 +237,52 @@ export function LanyardDesignerPortfolio({
   // Public read-only live loading for ALL visitors (no login required)
   useEffect(() => {
     if (isAdminMode) return;
+    if (isDevPreviewHost && !isHydrated) return;
     let cancelled = false;
     let unsubPublic: (() => void) | null = null;
+
+    if (defaultSerializedRef.current === null) {
+      defaultSerializedRef.current = JSON.stringify(createDefaultSiteContent());
+    }
 
     void loadPublicPortfolio()
       .then(async (remote) => {
         if (cancelled) return;
+        const localSerialized = JSON.stringify(contentRef.current);
+        const localIsCustom = localSerialized !== defaultSerializedRef.current;
+
         if (remote) {
-          const serialized = JSON.stringify(remote);
-          lastRemoteSerializedRef.current = serialized;
-          applyingRemoteRef.current = true;
-          setContent(remote);
-          contentRef.current = remote;
-          await savePersistedSiteContent(remote);
+          const remoteSerialized = JSON.stringify(remote);
+          lastRemoteSerializedRef.current = remoteSerialized;
+
+          if (isDevPreviewHost && localIsCustom && localSerialized !== remoteSerialized) {
+            // Keep newer local edits in AI Studio preview and offer 1-click Publish to Live
+            setPublicNeedsPublish(true);
+          } else {
+            applyingRemoteRef.current = true;
+            setContent(remote);
+            contentRef.current = remote;
+            setPublicNeedsPublish(false);
+            await savePersistedSiteContent(remote);
+          }
+        } else if (isDevPreviewHost && localIsCustom) {
+          setPublicNeedsPublish(true);
         }
+
         unsubPublic = subscribePublicPortfolio(
           (remoteContent) => {
             if (cancelled) return;
             const serialized = JSON.stringify(remoteContent);
             if (serialized === lastRemoteSerializedRef.current) return;
+            if (isDevPreviewHost && localIsCustom && serialized !== JSON.stringify(contentRef.current)) {
+              setPublicNeedsPublish(true);
+              return;
+            }
             lastRemoteSerializedRef.current = serialized;
             applyingRemoteRef.current = true;
             setContent(remoteContent);
             contentRef.current = remoteContent;
+            setPublicNeedsPublish(false);
             void savePersistedSiteContent(remoteContent);
           },
           () => {
@@ -251,14 +291,16 @@ export function LanyardDesignerPortfolio({
         );
       })
       .catch(() => {
-        // Fallback silently to local/default state if not published yet
+        if (isDevPreviewHost && !cancelled) {
+          setPublicNeedsPublish(true);
+        }
       });
 
     return () => {
       cancelled = true;
       if (unsubPublic) unsubPublic();
     };
-  }, [isAdminMode]);
+  }, [isAdminMode, isDevPreviewHost, isHydrated]);
 
   // Initial cloud load, auto-publish & live cross-device sync in owner admin mode
   useEffect(() => {
@@ -302,11 +344,21 @@ export function LanyardDesignerPortfolio({
           setSaveStatus('saved');
           setCloudStatus('synced');
         } else {
-          // First time signing in on this account: seed both private cloud and public site
-          await saveCloudPortfolio(uid, contentRef.current, displayName);
-          await publishPublicPortfolio(contentRef.current);
-          lastRemoteSerializedRef.current = JSON.stringify(contentRef.current);
-          setCloudStatus('synced');
+          // First time syncing on this account: never publish blank default template automatically
+          const defaultSerialized = JSON.stringify(createDefaultSiteContent());
+          const localSerialized = JSON.stringify(contentRef.current);
+          if (localSerialized !== defaultSerialized) {
+            await saveCloudPortfolio(uid, contentRef.current, displayName);
+            await publishPublicPortfolio(contentRef.current);
+            lastRemoteSerializedRef.current = localSerialized;
+            setCloudStatus('synced');
+            setStorageWarning(null);
+          } else {
+            setCloudStatus('error');
+            setStorageWarning(
+              'Belum ada data portofolio yang dipublikasikan di cloud. Buka /?admin=1 di browser/HP tempat Anda terakhir mengedit, atau klik Import untuk memuat backup.'
+            );
+          }
         }
         if (cancelled) return;
         setCloudReady(true);
@@ -332,9 +384,13 @@ export function LanyardDesignerPortfolio({
           }
         );
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('Initial cloud sync/publish failed:', err);
         if (!cancelled) {
           setCloudStatus('error');
+          setStorageWarning(
+            'Gagal memuat atau mempublikasikan data ke cloud. Silakan tekan tombol Sync di Edit Website.'
+          );
           setCloudReady(true);
         }
       });
@@ -438,6 +494,10 @@ export function LanyardDesignerPortfolio({
         setStorageWarning(
           'Pop-up login diblokir oleh browser. Izinkan pop-up lalu tekan Masuk Google lagi.'
         );
+      } else if (code === 'auth/unauthorized-domain') {
+        setStorageWarning(
+          `Domain ${window.location.hostname} belum diizinkan di Firebase Authentication (Authorized domains). Login dulu melalui link AI Studio /?admin=1 atau tambahkan domain ini di Firebase Console.`
+        );
       } else {
         setStorageWarning('Gagal masuk dengan Google. Silakan coba lagi.');
       }
@@ -460,6 +520,57 @@ export function LanyardDesignerPortfolio({
     }
     void pushToCloud(contentRef.current, firebaseUser);
   }, [firebaseUser, pushToCloud]);
+
+  const handlePublishLocalToLive = useCallback(async () => {
+    if (publishingRef.current) return;
+    publishingRef.current = true;
+    setPublishingPublic(true);
+    setPublishToast(null);
+
+    // Snapshot exact currently visible local edits BEFORE Google sign-in
+    const snapshot = contentRef.current;
+
+    try {
+      let user = firebaseUser;
+      if (!user) {
+        user = await signInWithGoogle();
+      }
+      if (!user.emailVerified || user.email?.toLowerCase() !== OWNER_ADMIN_EMAIL) {
+        throw new Error(
+          `Silakan masuk dengan akun pemilik (${OWNER_ADMIN_EMAIL}), bukan ${user.email || 'akun lain'}.`
+        );
+      }
+      await saveCloudPortfolio(user.uid, snapshot, user.displayName);
+      await publishPublicPortfolio(snapshot);
+      lastRemoteSerializedRef.current = JSON.stringify(snapshot);
+      setPublicNeedsPublish(false);
+      setCloudStatus('synced');
+      setPublishToast({
+        type: 'success',
+        text: 'Berhasil! Semua foto & teks terbaru sudah tayang di link publik & Cloudflare. Silakan refresh.',
+      });
+      window.setTimeout(() => setPublishToast(null), 8000);
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      if (code !== 'auth/popup-closed-by-user') {
+        const msg =
+          code === 'auth/popup-blocked'
+            ? 'Pop-up login diblokir browser. Izinkan pop-up lalu klik lagi.'
+            : code === 'auth/unauthorized-domain'
+              ? `Domain ${window.location.hostname} belum diizinkan di Firebase Authorized domains.`
+              : err instanceof Error
+                ? err.message.slice(0, 160)
+                : 'Gagal mempublikasikan ke cloud.';
+        setPublishToast({ type: 'error', text: msg });
+      }
+    } finally {
+      publishingRef.current = false;
+      setPublishingPublic(false);
+    }
+  }, [firebaseUser]);
 
   // Respect prefers-reduced-motion
   useEffect(() => {
@@ -665,38 +776,12 @@ export function LanyardDesignerPortfolio({
         } as React.CSSProperties
       }
     >
-      {/* GLOBAL PHOTO BACKGROUND LAYER */}
+      {/* GLOBAL PHOTO BACKGROUND LAYER (smooth scroll zoom toward focused eye) */}
       {hasBgPhoto && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-        >
-          <div
-            className="absolute -inset-6"
-            style={{
-              backgroundImage: `url("${content.background.imageSrc.replace(/"/g, '\\"')}")`,
-              backgroundSize: content.background.size,
-              backgroundPosition: content.background.position,
-              backgroundRepeat: 'no-repeat',
-              opacity: content.background.opacity / 100,
-              filter:
-                content.background.blur > 0
-                  ? `blur(${content.background.blur}px)`
-                  : undefined,
-            }}
-          />
-          {content.background.overlayOpacity > 0 && (
-            <div
-              className="absolute inset-0"
-              style={{
-                backgroundColor: hexToRgbaSafe(
-                  content.background.overlayColor,
-                  content.background.overlayOpacity / 100
-                ),
-              }}
-            />
-          )}
-        </div>
+        <ScrollZoomBackground
+          background={content.background}
+          reducedMotion={reducedMotion}
+        />
       )}
 
       <div className="relative z-10">
@@ -2131,6 +2216,38 @@ export function LanyardDesignerPortfolio({
           onSyncNow={handleSyncNow}
         />
       )}
+      {/* Owner-only 1-click Publish bar shown ONLY in private AI Studio preview when local edits aren't live yet */}
+      {!isAdminMode &&
+        isDevPreviewHost &&
+        (publicNeedsPublish || publishingPublic || publishToast) && (
+          <div className="fixed right-4 bottom-4 z-[70] flex max-w-sm flex-col items-end gap-2">
+            {publishToast && (
+              <div
+                role="status"
+                className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${
+                  publishToast.type === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-red-200 bg-red-50 text-red-900'
+                }`}
+              >
+                {publishToast.text}
+              </div>
+            )}
+            {(publicNeedsPublish || publishingPublic) && (
+              <button
+                type="button"
+                onClick={() => void handlePublishLocalToLive()}
+                disabled={publishingPublic}
+                className="inline-flex items-center gap-2 rounded-full bg-[#FF2E1A] px-4 py-2.5 text-xs font-semibold text-white shadow-xl transition-opacity hover:opacity-90 disabled:opacity-65"
+              >
+                <CloudUpload className="h-4 w-4" aria-hidden="true" />
+                {publishingPublic
+                  ? 'Mengunggah ke Website Live...'
+                  : 'Publish Versi Baru ke Live'}
+              </button>
+            )}
+          </div>
+        )}
     </div>
   );
 }
