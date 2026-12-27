@@ -16,15 +16,15 @@
 
 @layer base {
   html {
-    background-color: #F7F7F5;
-    color: #0B0B0C;
+    background-color: #00000a;
+    color: #ffffff;
     font-family: var(--font-sans);
     overflow-x: clip;
   }
 
   body {
-    background-color: #F7F7F5;
-    color: #0B0B0C;
+    background-color: #00000a;
+    color: #ffffff;
     overflow-x: clip;
   }
 

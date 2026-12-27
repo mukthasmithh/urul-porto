@@ -327,16 +327,47 @@ async function fetchMissingPublicMedia(
 export async function loadPublicPortfolio(): Promise<SiteContentState | null> {
   const path = `publicSite/${PUBLIC_SITE_ID}`;
   const ref = doc(db, 'publicSite', PUBLIC_SITE_ID);
+  const mediaQuery = query(
+    collection(db, 'publicSite', PUBLIC_SITE_ID, 'media'),
+    where('isPublic', '==', true),
+    where('siteId', '==', PUBLIC_SITE_ID),
+    limit(100)
+  );
   try {
-    const snap = await getDoc(ref);
+    const [snap, mediaSnap] = await Promise.all([
+      getDoc(ref),
+      getDocs(mediaQuery).catch(() => null),
+    ]);
     if (!snap.exists()) return null;
     const data = snap.data();
     const rawContent = data?.content;
     if (!rawContent || typeof rawContent !== 'object') return null;
 
+    const mediaLookup = new Map<string, string>();
+    if (mediaSnap) {
+      for (const docSnap of mediaSnap.docs) {
+        const mediaData = docSnap.data();
+        if (
+          typeof mediaData.dataUrl === 'string' &&
+          mediaData.dataUrl.startsWith('data:image/')
+        ) {
+          mediaDataCache.set(docSnap.id, mediaData.dataUrl);
+          mediaLookup.set(docSnap.id, mediaData.dataUrl);
+          uploadedPublicMediaIds.add(docSnap.id);
+        }
+      }
+    }
+
     const neededRefs = new Set<string>();
     collectMediaRefs(rawContent, neededRefs);
-    const mediaLookup = await fetchMissingPublicMedia(neededRefs);
+    const missingAny = Array.from(neededRefs).some((id) => !mediaLookup.has(id) && !mediaDataCache.has(id));
+    if (missingAny) {
+      const fallbackLookup = await fetchMissingPublicMedia(neededRefs);
+      for (const [k, v] of fallbackLookup.entries()) {
+        mediaLookup.set(k, v);
+      }
+    }
+
     const hydrated = hydrateValue(rawContent, mediaLookup);
     return mergeSiteContent(hydrated, createDefaultSiteContent());
   } catch (error) {

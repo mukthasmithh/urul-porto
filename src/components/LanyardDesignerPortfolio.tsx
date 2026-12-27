@@ -116,6 +116,9 @@ export function LanyardDesignerPortfolio({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [initialContentReady, setInitialContentReady] = useState<boolean>(
+    isAdminMode
+  );
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -214,25 +217,34 @@ export function LanyardDesignerPortfolio({
   // Hydrate full content (including large uploaded photos) from IndexedDB on mount
   useEffect(() => {
     let cancelled = false;
+    if (defaultSerializedRef.current === null) {
+      defaultSerializedRef.current = JSON.stringify(createDefaultSiteContent());
+    }
     loadPersistedSiteContent()
       .then((persisted) => {
         if (cancelled) return;
+        const persistedIsCustom =
+          JSON.stringify(persisted) !== defaultSerializedRef.current;
         if (!userEditedRef.current && !applyingRemoteRef.current) {
           setContent(persisted);
           contentRef.current = persisted;
+        }
+        if (persistedIsCustom || isAdminMode) {
+          setInitialContentReady(true);
         }
         setSaveStatus('saved');
         setIsHydrated(true);
       })
       .catch(() => {
         if (!cancelled) {
+          if (isAdminMode) setInitialContentReady(true);
           setIsHydrated(true);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdminMode]);
 
   // Public read-only live loading for ALL visitors (no login required)
   useEffect(() => {
@@ -244,6 +256,13 @@ export function LanyardDesignerPortfolio({
     if (defaultSerializedRef.current === null) {
       defaultSerializedRef.current = JSON.stringify(createDefaultSiteContent());
     }
+
+    // Safety cap so an offline visitor never stays stuck on the loading curtain
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setInitialContentReady(true);
+      }
+    }, 6000);
 
     void loadPublicPortfolio()
       .then(async (remote) => {
@@ -263,11 +282,14 @@ export function LanyardDesignerPortfolio({
             setContent(remote);
             contentRef.current = remote;
             setPublicNeedsPublish(false);
-            await savePersistedSiteContent(remote);
+            void savePersistedSiteContent(remote);
           }
         } else if (isDevPreviewHost && localIsCustom) {
           setPublicNeedsPublish(true);
         }
+
+        window.clearTimeout(fallbackTimer);
+        setInitialContentReady(true);
 
         unsubPublic = subscribePublicPortfolio(
           (remoteContent) => {
@@ -291,13 +313,18 @@ export function LanyardDesignerPortfolio({
         );
       })
       .catch(() => {
-        if (isDevPreviewHost && !cancelled) {
-          setPublicNeedsPublish(true);
+        window.clearTimeout(fallbackTimer);
+        if (!cancelled) {
+          setInitialContentReady(true);
+          if (isDevPreviewHost) {
+            setPublicNeedsPublish(true);
+          }
         }
       });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       if (unsubPublic) unsubPublic();
     };
   }, [isAdminMode, isDevPreviewHost, isHydrated]);
@@ -776,6 +803,22 @@ export function LanyardDesignerPortfolio({
         } as React.CSSProperties
       }
     >
+      {/* Prevent flash of old default content while real portfolio & photos hydrate from cloud */}
+      <AnimatePresence>
+        {!initialContentReady && (
+          <motion.div
+            key="portfolio-loading-curtain"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-[#00000a] text-white"
+            aria-label="Memuat portofolio"
+          >
+            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* GLOBAL PHOTO BACKGROUND LAYER (smooth scroll zoom toward focused eye) */}
       {hasBgPhoto && (
         <ScrollZoomBackground
